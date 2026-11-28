@@ -20,7 +20,7 @@ from typing import Any
 from .agent import Agent
 from .config import Settings, get_settings
 from .drive import SETTLE_S, DriveState
-from .graph import Memory, now_iso
+from .graph import now_iso, open_memory
 from .models import Scene
 from .navigate import OPPOSITE, Navigator, Plan, pick_target, plan_go_to, plan_move
 from .pose import HeadingTracker
@@ -68,7 +68,7 @@ class Brain:
 
             self.mem = FakeMemory(self.s)
         else:
-            self.mem = Memory(self.s)
+            self.mem = open_memory(self.s)
         # Throwaway in-RAM memory must never reach a real NAMS workspace: a dev demo once leaked 12 fake entities into it.
         nams_settings = dataclasses.replace(self.s, nams_api_key="") if os.getenv("PUPPY_FAKE_MEMORY") == "1" else self.s
         self.nams = Nams(nams_settings, memory=self.mem)

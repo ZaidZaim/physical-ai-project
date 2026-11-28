@@ -52,6 +52,13 @@ client (`robot/puppy_voice.py`) starts there by itself at boot.
 NAMS writes into the **same** Aura database under its own labels (`Entity`, `Message`, `AgentStep`, ...). The app never writes those
 labels and never deletes NAMS's nodes. `MIRRORED_BY` and `RELIED_ON` link the two.
 
+### Embedded Relate (optional)
+
+Set `RELATE_PATH=./logs/puppy.rl` and the same world model runs on [Relate](https://relatedb.ai), Neo4j's embedded graph database,
+in one local file instead of Aura over the network: same Cypher, same tools, no server. Measured on a laptop: a camera frame is
+ingested in about 24 ms and the read tools answer in 2 to 6 ms. Raspberry Pi numbers are not measured yet. Details, what the port
+changed and what is still unverified: [docs/RELATE.md](docs/RELATE.md).
+
 ### Graph ontology
 
 <picture>

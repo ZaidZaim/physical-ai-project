@@ -26,6 +26,9 @@ class Settings:
     vision_model: str = os.getenv("OPENAI_VISION_MODEL", "gpt-4o")
     chat_model: str = os.getenv("OPENAI_CHAT_MODEL", "gpt-4o")
 
+    # embedded Relate store instead of Neo4j/Aura: a .rl file, a directory, or ':memory:'. Empty = use Neo4j (NEO4J_URI).
+    relate_path: str = os.getenv("RELATE_PATH", "")
+
     nams_api_key: str = os.getenv("NAMS_API_KEY", "")
     nams_base_url: str = os.getenv("NAMS_BASE_URL", "https://memory.neo4jlabs.com")
     nams_workspace_id: str = os.getenv("NAMS_WORKSPACE_ID", "")
