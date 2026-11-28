@@ -113,6 +113,9 @@ class Settings:
     # let visitors interrupt the robot: its microphone reaches GPT-Live while it talks. Only with the robot's echo canceller on (it
     # removes most of its own voice: 24260 -> 2976 measured), and still a risk that GPT-Live hears itself, so off by default.
     live_barge_in: bool = _bool("LIVE_BARGE_IN", False)
+    # a loud hall: a wake-word check starts only when a sentence gets this loud (RMS) at the robot, as someone speaking close to it
+    # does (9700-16300 at the conference) and distant chatter mostly does not. 0 = every sentence is checked (a quiet room)
+    live_wake_min_rms: float = float(os.getenv("LIVE_WAKE_MIN_RMS", "0"))
     live_price_per_min: float = float(os.getenv("LIVE_PRICE_PER_MIN", "0.05"))  # GPT-Live's price (USD per session minute) for the Booth tab
     # louder robot voice: the WonderEcho Pro's speaker is already at 100% and too quiet in a hall. 1 = as generated; higher raises the
     # quiet parts and softly limits the peaks (no clipping). 2.5 is clearly louder and still clean.

@@ -69,7 +69,9 @@ BACKUP_WAKE_AFTER_S = 1.5   # a probe with no transcript this long after its sen
                             # "Hey PuppyPi" (1.4 s of audio) and the visitor had to say it again; if the backup hears the wake word, the
                             # call opens anyway (a new session that hears the same audio)
 WAKE_CHECK_HINT = "A robot dog named Puppy Pi."
-PROBE_KEEP_S = 12.0         # how much of a probe's audio is kept for that (then dropped with the probe; never stored or logged)
+PROBE_KEEP_S = 12.0
+MAX_BURST_S = 4.5           # GPT-Live drops audio sent faster than 1.2x real time in bursts over 5 s (seen 10x at the conference)
+GATE_PREROLL_S = 1.0        # with LIVE_WAKE_MIN_RMS: the audio just before the sentence got loud ("Hey" is quieter than "PuppyPi")         # how much of a probe's audio is kept for that (then dropped with the probe; never stored or logged)
 ANSWERING_QUIET_S = 1.0     # in a call the microphone is silent while GPT-Live is still producing its answer, until this long after
                             # its last loud audio or transcript. Measured (2026-11-06): with silence as its only input a long answer
                             # always came whole; at the robot long answers stopped mid-word ("... or h", "... similar text. T"):
@@ -216,6 +218,17 @@ def live_tools() -> list[dict]:
     return [{"type": "function", **t["function"]} for t in TOOLS]
 
 
+def pcm_peak_rms(pcm: bytes, window: int = 960) -> float:
+    """The loudest RMS over 30 ms windows (a whole utterance at once: its loudest moment, not its average)."""
+    a = np.frombuffer(pcm[:len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
+    if not a.size:
+        return 0.0
+    n = a.size // window * window
+    if n == 0:
+        return float(np.sqrt((a * a).mean()))
+    return float(np.sqrt((a[:n].reshape(-1, window) ** 2).mean(axis=1)).max())
+
+
 def pcm_rms(pcm: bytes) -> float:
     a = np.frombuffer(pcm[:len(pcm) // 2 * 2], dtype="<i2").astype(np.float32)
     return float(np.sqrt((a * a).mean())) if a.size else 0.0
@@ -347,10 +360,11 @@ class LiveCall:
                     raise RuntimeError((m.get("error") or {}).get("message", "GPT-Live refused the session"))
             self.started_at = time.monotonic()
             self.starting = False
-            await self.mic(self.first)            # the utterance: GPT-Live transcribes it (the wake check) and answers it
-            if self.pending:                      # what was said while the session was opening
-                await self.mic(bytes(self.pending))
-                self.pending.clear()
+            # the utterance and what was said while the session opened: GPT-Live transcribes it (the wake check) and answers it. At
+            # most MAX_BURST_S at once (more is dropped by GPT-Live); the wake word is at the start, so the start is what is kept
+            backlog = (bytes(self.first) + bytes(self.pending))[: int(MAX_BURST_S * BPS) // 2 * 2]
+            self.pending.clear()
+            await self.mic(backlog)
             if self.preconfirmed:  # the backup check already heard the wake word: this is a call, whatever GPT-Live makes of it
                 await self.mic(bytes(int(BPS * TRAIL_SILENCE_S) // 2 * 2))  # and the pause after it, so it answers
                 await self.confirm(self.preconfirmed)
@@ -589,6 +603,7 @@ class LiveBridge:
         self.robot_aec = False  # the robot said its echo canceller is on (its hello)
         self.loop: asyncio.AbstractEventLoop | None = None
         self.robot_music = False  # the robot plays music in a stream of its own (its hello says so; newer robot clients)
+        self.quiet_sentence = bytearray()  # with LIVE_WAKE_MIN_RMS: the sentence so far, until it gets loud enough to be checked
         self.loud_sent_at = 0.0  # when speech was last sent to the robot (a sound waits for the answer to end)
         self.spare_at = 0.0
 
@@ -828,6 +843,7 @@ class LiveBridge:
                 kind, pcm = data[:1], data[1:]
                 call = self.call
                 if kind == b"E":
+                    self.quiet_sentence.clear()  # a sentence that never got loud enough: gone
                     if call is not None and not call.confirmed and call.speech_end_at is None:
                         call.speech_end_at = time.monotonic()
                         asyncio.create_task(self._trail(call))
@@ -845,6 +861,16 @@ class LiveBridge:
                     elif kind in (b"M", b"S") or not call.confirmed:  # a probe hears the rest of the sentence as it is said
                         await call.mic(bytes(len(pcm)) if self.mute_mic() else pcm)
                 elif kind in (b"S", b"U") and not self.busy() and self.brain.listening:
+                    gate = self.brain.s.live_wake_min_rms
+                    if gate > 0:  # a loud hall: check only a sentence that gets as loud as someone close to the robot
+                        self.quiet_sentence += pcm
+                        if kind == b"S" and pcm_rms(pcm) < gate:
+                            del self.quiet_sentence[: max(0, len(self.quiet_sentence) - int(GATE_PREROLL_S * BPS) // 2 * 2)]
+                            continue
+                        if kind == b"U" and pcm_peak_rms(pcm) < gate:
+                            self.quiet_sentence.clear()
+                            continue
+                        pcm, self.quiet_sentence = bytes(self.quiet_sentence), bytearray()
                     # self.call is set HERE, before the next frame is read: set inside the task, the next pieces of the same sentence
                     # each opened a session of their own (seen at the booth: 3 to 4 per sentence, the wake word split between them)
                     self.call = LiveCall(self, pcm)
@@ -881,7 +907,7 @@ class LiveBridge:
                 if wake and self.call is None and self.ws is not None:
                     print("live: the backup speech-to-text heard the wake word (GPT-Live had no words for it): opening the call",
                           flush=True)
-                    again = LiveCall(self, bytes(call.audio))
+                    again = LiveCall(self, bytes(call.audio)[: int(MAX_BURST_S * BPS) // 2 * 2])  # the start holds the wake word
                     again.preconfirmed = wake
                     self.call = again
                     asyncio.create_task(self._probe(again))

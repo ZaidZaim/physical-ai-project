@@ -874,3 +874,77 @@ def test_a_live_demo_never_says_booth_and_a_booth_still_does():
     s = dc.replace(S, live_demo=True)
     assert "booth" not in live._worded(s, live.BACKEND.format(robot="PuppyPi")).lower()
     assert "booth" not in live._worded(s, live.SAY_INSTRUCTIONS.format(robot="PuppyPi")).lower()
+
+
+def _hall_bridge(monkeypatch, frames, gate):
+    import dataclasses as dc
+    from puppy_mind import live
+    opened = []
+
+    async def fake_run(self, ws=None):
+        opened.append(self)
+        self.starting = False
+        await asyncio.sleep(0.05)
+    monkeypatch.setattr(live.LiveCall, "run", fake_run)
+    booth, _ = _booth()
+    s = dc.replace(booth.s, live_wake_min_rms=gate)
+    brain = type("B", (), {"s": s, "booth": booth, "listening": True, "voice": None, "place_info": lambda self: {},
+                           "drive": type("D", (), {"moving": False})(), "booth_tick": lambda self: None})()
+    msgs = [{"type": "websocket.receive", "bytes": f} for f in frames] + [{"type": "websocket.disconnect"}]
+
+    class WS:
+        async def receive(self):
+            await asyncio.sleep(0)
+            return msgs.pop(0)
+
+        async def send_bytes(self, b):
+            pass
+
+        async def send_text(self, t):
+            pass
+    bridge = live.LiveBridge(brain)
+    monkeypatch.setattr(bridge, "_renew_spare", lambda: None)
+
+    async def no_spare():
+        return None
+    monkeypatch.setattr(bridge, "_take_spare", no_spare)
+
+    async def go():
+        await bridge.serve(WS())
+        await asyncio.sleep(0.1)
+    asyncio.run(go())
+    return opened
+
+
+def test_in_a_loud_hall_only_a_sentence_spoken_close_to_the_robot_opens_a_wake_check(monkeypatch):
+    tone = lambda level: (np.ones(480) * level).astype("<i2").tobytes()  # 30 ms at a given loudness
+    chatter = [b"S" + tone(2000) for _ in range(60)]  # 1.8 s of the hall, never close
+    assert _hall_bridge(monkeypatch, chatter + [b"E"], gate=6000) == []  # nobody spoke close by: no GPT-Live session at all
+    close = chatter + [b"S" + tone(9000)] + [b"S" + tone(9000) for _ in range(3)]
+    opened = _hall_bridge(monkeypatch, close, gate=6000)
+    assert len(opened) == 1
+    first = opened[0].first
+    assert len(first) <= int(1.0 * 32000) + 960 and first.endswith(tone(9000))  # the second just before, and the loud start
+    assert len(_hall_bridge(monkeypatch, chatter, gate=0)) == 1  # no gate (a quiet room): every sentence is checked, as before
+
+
+def test_a_probe_never_sends_more_than_a_burst_gpt_live_accepts(monkeypatch):
+    from puppy_mind import live
+    bridge = _bridge(monkeypatch, FakeOpenAI(""))
+    bridge.brain.booth = _booth()[0]
+    sent = []
+    call = live.LiveCall(bridge, b"\x01\x00" * 16000 * 8)  # 8 s backed up (a long sentence while the session opened)
+
+    async def mic(pcm):
+        sent.append(len(pcm))
+    call.mic = mic
+
+    async def go():
+        t = asyncio.create_task(call.run(FakeOpenAI("")))
+        for _ in range(50):
+            if sent:
+                break
+            await asyncio.sleep(0.01)
+        t.cancel()
+    asyncio.run(go())
+    assert sent and sent[0] <= live.MAX_BURST_S * live.BPS  # GPT-Live drops bursts over 5 s
