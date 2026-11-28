@@ -49,6 +49,10 @@ class Settings:
     strict_vocab: bool = _bool("STRICT_VOCAB", False)
     min_confidence: float = float(os.getenv("MIN_CONFIDENCE", "0.5"))
     miss_threshold: int = int(os.getenv("MISS_THRESHOLD", "3"))
+    # forgetting: a fact's confidence halves every this many days it is not confirmed again (knowledge.belief)
+    fact_half_life_days: float = float(os.getenv("FACT_HALF_LIFE_DAYS", "7"))
+    # procedural memory: a trick that went wrong this many times in a place (and more often than it worked) is not tried there again
+    trick_avoid_after_fails: int = int(os.getenv("TRICK_AVOID_AFTER_FAILS", "2"))
     # a frame only counts as evidence of absence if it shares at least this fraction of the objects known (present) at the place
     min_overlap: float = float(os.getenv("MIN_OVERLAP", "0.5"))
     auto_place: bool = _bool("AUTO_PLACE", True)
@@ -95,6 +99,8 @@ class Settings:
     # Wizard mentions it. CHEER_EVERY_S: how often it calls people over by itself when nobody talks to it. 0 (the default) = only by
     # button: at the booth, the robot speaking up on its own was unwanted.
     claw_machine: bool = _bool("CLAW_MACHINE", False)
+    # a live demo, not a booth: every voice prompt says "giving a live demo" and "the Neo4j team here" instead of the booth wording
+    live_demo: bool = _bool("LIVE_DEMO", False)
     claw_prize: str = os.getenv("CLAW_PRIZE", "a Graph Wizard")
     cheer_every_s: float = float(os.getenv("CHEER_EVERY_S", "0"))
     # GPT-Live (OpenAI gpt-live-1): the conversation as one full-duplex voice stream instead of record, transcribe, chat, speak. Measured
@@ -107,6 +113,9 @@ class Settings:
     # let visitors interrupt the robot: its microphone reaches GPT-Live while it talks. Only with the robot's echo canceller on (it
     # removes most of its own voice: 24260 -> 2976 measured), and still a risk that GPT-Live hears itself, so off by default.
     live_barge_in: bool = _bool("LIVE_BARGE_IN", False)
+    # a loud hall: a wake-word check starts only when a sentence gets this loud (RMS) at the robot, as someone speaking close to it
+    # does (9700-16300 at the conference) and distant chatter mostly does not. 0 = every sentence is checked (a quiet room)
+    live_wake_min_rms: float = float(os.getenv("LIVE_WAKE_MIN_RMS", "0"))
     live_price_per_min: float = float(os.getenv("LIVE_PRICE_PER_MIN", "0.05"))  # GPT-Live's price (USD per session minute) for the Booth tab
     # louder robot voice: the WonderEcho Pro's speaker is already at 100% and too quiet in a hall. 1 = as generated; higher raises the
     # quiet parts and softly limits the peaks (no clipping). 2.5 is clearly louder and still clean.
