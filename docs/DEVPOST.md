@@ -22,6 +22,12 @@ Other conditions to confirm before submitting:
   in `.env`; vision `gpt-4o`, chat `gpt-4o`). The Relate path itself needs no key.
 * **Experimental features** may change: say which Relate capabilities are used (below).
 
+## Repository link for the form
+
+The Relate work stays on its own branch (not merged into `main`):
+<https://github.com/ZaidZaim/physical-ai-project/tree/claude/neo4j-relate-db-integration-f63b33>
+The repo is public and tagged `relate` and `relate-neo4j-hackathon`. Keep the branch in place until winners are announced (Dec 17).
+
 ## Title
 
 Puppy Mind: a robot dog that remembers, with Relate on board
@@ -90,7 +96,7 @@ Relate (embedded, Python), Python, FastAPI, OpenAI, ROS1 / rosbridge, Hiwonder P
 ## Setup for judges (put this in the README)
 
 ```powershell
-git clone https://github.com/ZaidZaim/physical-ai-project ; cd physical-ai-project
+git clone -b claude/neo4j-relate-db-integration-f63b33 https://github.com/ZaidZaim/physical-ai-project ; cd physical-ai-project
 uv venv ; uv pip install -e ".[dev]"            # includes relate-db
 $env:RELATE_PATH = "./logs/puppy.rl"
 puppy-mind seed --yes eval/scenarios/booth.json   # no robot, no OpenAI key needed
