@@ -228,3 +228,4 @@ logs/
 # embedded Relate stores (local data)
 *.rl
 .relate-test*/
+!sample/*.rl
