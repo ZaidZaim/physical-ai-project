@@ -224,3 +224,8 @@ tours/
 
 # booth logs (what visitors said): local only
 logs/
+
+# embedded Relate stores (local data)
+*.rl
+.relate-test*/
+!sample/*.rl

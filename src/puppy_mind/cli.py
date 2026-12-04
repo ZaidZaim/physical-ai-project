@@ -77,9 +77,9 @@ def _nams_cmd(args, s) -> int:
             print("NOT activated (this changes how your workspace extracts entities). Re-run with --activate to switch to it.")
             return 0
         if args.cmd == "nams-sync":
-            from .graph import Memory
+            from .graph import open_memory
 
-            mem = Memory(s)
+            mem = open_memory(s)
             n.mem = mem
             if args.booth:  # the anonymous booth conversations only (the world model is untouched)
                 print("booth:", n.sync_conversations(mem.list_conversations(), s.robot_name))
@@ -122,7 +122,9 @@ def _nams_cmd(args, s) -> int:
 
 
 def _aura_reachable(s) -> str:
-    """'' if the Aura login works, otherwise a short reason. Never raises."""
+    """'' if the Aura login works, otherwise a short reason. Never raises. An embedded Relate store has nothing to reach."""
+    if s.relate_path:
+        return ""
     if not (s.neo4j_uri and s.neo4j_password):
         return "NEO4J_URI / NEO4J_PASSWORD are not set in .env"
     try:
@@ -216,7 +218,8 @@ Or join the robot's own hotspot (HW...) and run this command again.""")
             print(f"\nAura is NOT reachable ({why}). Using in-RAM memory for now: nothing will be saved.")
             os.environ["PUPPY_FAKE_MEMORY"] = "1"
         else:
-            print(f"\nAura connected ({s.neo4j_uri}): observations will be saved to your graph.")
+            print(f"\nEmbedded Relate store ({s.relate_path}): observations will be saved to this file." if s.relate_path
+                  else f"\nAura connected ({s.neo4j_uri}): observations will be saved to your graph.")
             if not s.openai_api_key:
                 print("OPENAI_API_KEY is not set: camera frames will NOT be analysed yet (video and driving still work).")
     else:
@@ -381,9 +384,9 @@ def main(argv: list[str] | None = None) -> int:
 
         s = get_settings()
         if args.cmd == "export-tour":
-            from .graph import Memory
+            from .graph import open_memory
 
-            mem = Memory(s)
+            mem = open_memory(s)
             try:
                 frames = tour.export(mem, args.session)
             finally:
@@ -484,7 +487,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "init":
             brain.mem.init_schema()
-            _p({"connected": True, "database": s.neo4j_uri, "stats": brain.mem.stats(), "nams": brain.nams.enabled})
+            _p({"connected": True, "database": f"relate:{s.relate_path}" if s.relate_path else s.neo4j_uri, "stats": brain.mem.stats(), "nams": brain.nams.enabled})
         elif args.cmd == "stats":
             _p(brain.mem.stats())
         elif args.cmd == "observe":
@@ -533,7 +536,8 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"moved {brain.mem.split_place(args.place, f'{args.place} {i}', [o['id'] for o in g])} objects to '{args.place} {i}'")
         elif args.cmd == "seed":
             if not args.yes:
-                print("seed writes FAKE scripted data into the Aura database in .env (" + s.neo4j_uri + ").")
+                print("seed writes FAKE scripted data into " + (f"the Relate store {s.relate_path}." if s.relate_path
+                      else "the Aura database in .env (" + s.neo4j_uri + ")."))
                 print("Re-run with --yes only on a disposable database; remove it later with: puppy-mind purge-demo --yes")
                 return 1
             from .scenario import replay

@@ -54,6 +54,15 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def open_memory(s: Settings) -> "Memory":
+    """The robot's memory: embedded Relate in a local file when RELATE_PATH is set, otherwise Neo4j/Aura (NEO4J_URI)."""
+    if s.relate_path:
+        from .relate_store import RelateMemory
+
+        return RelateMemory(s)
+    return Memory(s)
+
+
 class Memory(BoothGraph):
     def __init__(self, s: Settings):
         self.s = s
@@ -73,6 +82,15 @@ class Memory(BoothGraph):
     def _write(self, q: str, **p) -> list[dict[str, Any]]:
         recs, _, _ = self.driver.execute_query(q, p, database_=self.db)
         return [r.data() for r in recs]
+
+    def _write_tx(self, steps: list[tuple[str, dict[str, Any]]]) -> None:
+        """Several write queries as ONE transaction: all of them or none."""
+        def work(tx) -> None:
+            for q, p in steps:
+                tx.run(q, p)
+
+        with self.driver.session(database=self.db) as s:
+            s.execute_write(work)
 
     # ---- setup
     def _migrate_labels(self) -> None:
@@ -130,7 +148,8 @@ class Memory(BoothGraph):
         for rel, keys in RENAMED_REL_KEYS.items():
             self._write(f"UNWIND $pairs AS p MATCH ()-[r:{rel}]->() WHERE r[p.old] IS NOT NULL SET r[p.new] = r[p.old], r[p.old] = null",
                         pairs=[{"old": o, "new": n} for o, n in keys.items()])
-        self._write("MATCH (l:Place) WHERE l.placeId IS NULL SET l.placeId = 'plc-' + substring(randomUUID(), 0, 8)")  # every place gets a stable id
+        # every place gets a stable id. right(), not substring(0, 8): Relate's randomUUID() is a time-ordered v7, whose head repeats
+        self._write("MATCH (l:Place) WHERE l.placeId IS NULL SET l.placeId = 'plc-' + right(randomUUID(), 8)")
         self._write("MATCH (:Place)-[a:ADJACENT_TO]->(:Place) WHERE a.lastSeen IS NULL SET a.lastSeen = a.firstSeen")  # links made by merging places
 
     def init_schema(self) -> None:
@@ -292,7 +311,7 @@ class Memory(BoothGraph):
         self._write(
             """
             MERGE (l:Place {name:$loc})
-              ON CREATE SET l.placeId = 'plc-' + substring(randomUUID(), 0, 8), l.roomType = coalesce($room, 'unknown'), l.provisional = false,
+              ON CREATE SET l.placeId = 'plc-' + right(randomUUID(), 8), l.roomType = coalesce($room, 'unknown'), l.provisional = false,
                             l.createdAt = datetime($ts), l.visits = 0
             MERGE (r:Robot {name:$robot})
             MERGE (s:Session {id:$sid}) ON CREATE SET s.startedAt = datetime($ts)
@@ -660,7 +679,7 @@ class Memory(BoothGraph):
         rows = self._write(
             """
             MERGE (l:Place {name: $name})
-              ON CREATE SET l.placeId = 'plc-' + substring(randomUUID(), 0, 8), l.roomType = $room, l.provisional = $prov,
+              ON CREATE SET l.placeId = 'plc-' + right(randomUUID(), 8), l.roomType = $room, l.provisional = $prov,
                             l.createdAt = datetime($ts), l.visits = 0
             RETURN l.placeId AS id
             """,
@@ -1020,8 +1039,8 @@ class Memory(BoothGraph):
                 "input": json.dumps(t["args"], default=str)[:1000], "output": json.dumps(t["result"], default=str)[:1500]}
                for i, t in enumerate(trace)]
 
-        def work(tx) -> None:
-            tx.run(
+        def work(step) -> None:
+            step(
                 """
                 MERGE (c:Dialogue {id:$sid}) ON CREATE SET c.startedAt = datetime($ts)
                 WITH c
@@ -1036,7 +1055,7 @@ class Memory(BoothGraph):
                 """,
                 sid=session_id, ts=ts, qid=qid, aid=aid, q=question[:2000], a=answer[:4000],
             )
-            tx.run(
+            step(
                 """
                 MATCH (c:Dialogue {id:$sid}), (a:Utterance {id:$aid})
                 CREATE (st:ReasoningStep {id:$stid, action:$action, reasoning:$reasoning, result:$result, ts:datetime($ts)})
@@ -1050,7 +1069,7 @@ class Memory(BoothGraph):
                 sid=session_id, aid=aid, stid=stid, ts=ts, robot=self.s.robot_name, action=f"answer: {question[:200]}",
                 reasoning="Queried memory with tools: " + (", ".join(t["name"] for t in tcs) or "none"), result=answer[:600],
             )
-            tx.run(
+            step(
                 """
                 MATCH (st:ReasoningStep {id:$stid})
                 UNWIND $tcs AS t
@@ -1059,7 +1078,7 @@ class Memory(BoothGraph):
                 """,
                 stid=stid, tcs=tcs, ts=ts,
             )
-            tx.run(
+            step(
                 """
                 MATCH (st:ReasoningStep {id:$stid}), (a:Utterance {id:$aid})
                 UNWIND $ids AS oid
@@ -1070,8 +1089,9 @@ class Memory(BoothGraph):
                 stid=stid, aid=aid, ids=object_ids,
             )
 
-        with self.driver.session(database=self.db) as s:
-            s.execute_write(work)
+        steps: list[tuple[str, dict[str, Any]]] = []
+        work(lambda query, /, **p: steps.append((query, p)))  # positional-only: a query parameter may itself be called `q`
+        self._write_tx(steps)
         return stid
 
     def label_counts(self) -> dict[str, int]:

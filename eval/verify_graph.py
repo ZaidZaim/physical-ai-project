@@ -1,8 +1,8 @@
 import json, warnings, logging
 logging.disable(logging.CRITICAL)
 from puppy_mind.config import get_settings
-from puppy_mind.graph import Memory
-m = Memory(get_settings())
+from puppy_mind.graph import open_memory
+m = open_memory(get_settings())  # Aura by default; an embedded Relate file when RELATE_PATH is set
 ok = True
 def check(name, cond, detail=""):
     global ok; ok &= bool(cond); print(("PASS " if cond else "FAIL ") + name, detail)
@@ -49,7 +49,7 @@ h = m.object_history(lap[0]["id"])
 check("laptop history: 3 sightings", len(h["object"]["sightings"]) == 3, len(h["object"]["sightings"]))
 check("timeline has 6 observations", len(m.timeline(20)) == 6)
 g = m.graph_snapshot()
-check("graph snapshot: 5 objects + 1 location", len(g["nodes"]) == 6, len(g["nodes"]))
+check("graph snapshot: 5 objects + 1 location + the robot's current position", len(g["nodes"]) == 7, len(g["nodes"]))  # robot node: since 3b540f5
 bad = m.read_cypher("CREATE (n:Hack) RETURN n")
 check("read_cypher blocks writes", bad and "error" in bad[0])
 check("read_cypher runs reads", m.read_cypher("MATCH (o:Item) RETURN count(o) AS n")[0]["n"] == 5)

@@ -18,7 +18,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "relate-db>=1.4"]
+relate = ["relate-db>=1.4"]  # embedded Relate store (RELATE_PATH): Python 3.9+
 
 [project.scripts]
 puppy-mind = "puppy_mind.cli:main"
