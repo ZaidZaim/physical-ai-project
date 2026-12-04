@@ -59,6 +59,28 @@ in one local file instead of Aura over the network: same Cypher, same tools, no 
 ingested in about 24 ms and the read tools answer in 2 to 6 ms. Raspberry Pi numbers are not measured yet. Details, what the port
 changed and what is still unverified: [docs/RELATE.md](docs/RELATE.md).
 
+**Quick start for the Relate by Neo4j hackathon** (no robot and no API key needed for the first four steps):
+
+```powershell
+uv venv ; uv pip install -e ".[dev]"                 # includes relate-db (Python 3.9+)
+$env:RELATE_PATH = "./logs/puppy.rl"                 # the Relate store: a single file
+puppy-mind seed --yes eval/scenarios/booth.json      # scripted demo data, not real observations
+python eval/verify_graph.py                          # ALL PASS
+python eval/bench_memory.py                          # ingest and read latency
+```
+
+* **Storage mode: a single `.rl` file**, because a robot's memory should be one portable file it carries with it. A ready-made
+  store from the same scripted scenario is committed at [`sample/puppy.rl`](sample/puppy.rl); open it with
+  `$env:RELATE_PATH = "./sample/puppy.rl"` and `puppy-mind stats`.
+* **Where the data lives:** the path in `RELATE_PATH`. Nothing else is stored by the Relate path.
+* **Asking questions** (`puppy-mind ask "what changed since the first observation?"`) uses OpenAI: set `OPENAI_API_KEY` in `.env`
+  (copy `.env.example`); models are `gpt-4o` for chat and vision (`OPENAI_CHAT_MODEL`, `OPENAI_VISION_MODEL`). Judges supply their
+  own key; none is committed.
+* **Relate capabilities used:** embedded Python (`relate-db` 1.4.0), Cypher with parameters, uniqueness constraints, range indexes,
+  explicit transactions, subqueries. Not used: Bolt/HTTP, MCP, WebAssembly, vector search.
+* **Prior work:** this project started on 2026-10-13, before the contest; the Relate integration, its tests, the benchmark and the
+  docs were added during it (see [docs/DEVPOST.md](docs/DEVPOST.md)).
+
 ### Graph ontology
 
 <picture>

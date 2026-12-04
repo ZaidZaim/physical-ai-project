@@ -55,7 +55,7 @@ real engine differences (below), which are fixed in the shared code.
 * Embedded Python (`relate-db` 1.4.0), Cypher with parameters, uniqueness constraints and range indexes, explicit transactions
   (conversation + reasoning memory is written as one transaction, rollback tested), `shortestPath` for room routes, subqueries,
   pattern comprehensions.
-* Where the data lives: `logs/puppy.rl` (a sample store still has to be committed as `sample/puppy.rl`: see the checklist).
+* Where the data lives: `logs/puppy.rl` (a sample store from the scripted booth scenario is committed as `sample/puppy.rl`).
 * Not used: Bolt/HTTP, MCP, WebAssembly, vector/hybrid retrieval.
 
 ### Prior work (disclosure)
@@ -103,9 +103,9 @@ With an OpenAI key in `.env` the Q&A works too: `puppy-mind ask "what changed si
 
 ## Checklist
 
-- [ ] Eligibility confirmed with the organizers (see top)
+- [x] Eligibility confirmed with the organizers (user's statement, 2026-12-04)
 - [ ] GitHub topic `relate` added; repo still public
-- [ ] Sample `.rl` store committed (`puppy-mind seed`, then copy the file to `sample/puppy.rl`)
+- [x] Sample `.rl` store committed (`sample/puppy.rl`)
 - [ ] Run `eval/bench_memory.py` on the Pi (and `--neo4j` when Aura is reachable); put the real numbers in the description
 - [ ] 2-minute video recorded, no third-party music without permission
 - [ ] README links this integration (done) and names provider/model for judges' keys
